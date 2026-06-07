@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>SMA Radar · Live Crypto Scanner</title>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/styles.css}"/>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <div class="loading-text">REFRESHING DATA</div>
+</div>
+
+<!-- ── Header ── -->
+<header class="app-header">
+    <div class="container-fluid px-4">
+        <div class="d-flex align-items-center justify-content-between py-3">
+            <div class="brand">
+                <div class="brand-logo"><i class="bi bi-activity"></i></div>
+                <div>
+                    <span class="brand-name">SMA Radar</span>
+                    <span class="brand-sub">LIVE · TOP 50 · SMA-34</span>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="source-badge" th:classappend="${dataSource == 'BINANCE'} ? 'source-binance' : 'source-coingecko'">
+                    <span class="dot"></span>
+                    <span th:text="${dataSource}">BINANCE</span>
+                </div>
+                <span class="last-sync d-none d-md-block">
+                    <i class="bi bi-clock me-1"></i><span th:text="${lastRefreshed}">—</span>
+                </span>
+                <button class="btn-refresh" id="refreshBtn" onclick="triggerRefresh(this)">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    <span>REFRESH</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+
+<!-- ── Stats Bar ── -->
+<div class="stats-bar">
+    <div class="container-fluid px-4">
+        <div class="row g-0">
+            <div class="col-4 col-md-2">
+                <div class="stat-card">
+                    <span class="stat-label">BELOW 4H</span>
+                    <span class="stat-num red" th:text="${below4hCount}">0</span>
+                </div>
+            </div>
+            <div class="col-4 col-md-2">
+                <div class="stat-card">
+                    <span class="stat-label">BELOW DAILY</span>
+                    <span class="stat-num red" th:text="${belowDailyCount}">0</span>
+                </div>
+            </div>
+            <div class="col-4 col-md-2">
+                <div class="stat-card">
+                    <span class="stat-label">BELOW WEEKLY</span>
+                    <span class="stat-num red" th:text="${belowWeeklyCount}">0</span>
+                </div>
+            </div>
+            <div class="col-4 col-md-2">
+                <div class="stat-card">
+                    <span class="stat-label">ABOVE 4H</span>
+                    <span class="stat-num green" th:text="${above4hCount}">0</span>
+                </div>
+            </div>
+            <div class="col-4 col-md-2">
+                <div class="stat-card">
+                    <span class="stat-label">ABOVE DAILY</span>
+                    <span class="stat-num green" th:text="${aboveDailyCount}">0</span>
+                </div>
+            </div>
+            <div class="col-4 col-md-2">
+                <div class="stat-card">
+                    <span class="stat-label">ABOVE WEEKLY</span>
+                    <span class="stat-num green" th:text="${aboveWeeklyCount}">0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Main ── -->
+<main class="main-content">
+    <div class="container-fluid px-4">
+
+        <!-- Filter section label -->
+        <div class="filter-section-title">
+            <i class="bi bi-sliders me-2"></i>SMA FILTERS
+        </div>
+
+        <!-- Filter form -->
+        <form id="filterForm" th:action="@{/}" method="get">
+            <div class="panels-row mb-4">
+
+                <!-- BEARISH PANEL -->
+                <div class="filter-panel bear-panel" th:classappend="${bearWeekly or bearDaily or bearH4} ? 'panel-active' : ''">
+                    <div class="panel-header">
+                        <div class="panel-icon-wrap bear-icon-wrap">
+                            <i class="bi bi-arrow-down-circle-fill"></i>
+                        </div>
+                        <div>
+                            <div class="panel-title bear-title">Bearish Filter</div>
+                            <div class="panel-sub">Price BELOW all selected SMAs</div>
+                        </div>
+                    </div>
+                    <div class="checkbox-row">
+                        <label class="sma-check bear-check" th:classappend="${bearWeekly} ? 'checked' : ''">
+                            <input type="checkbox" name="bearWeekly" value="true"
+                                   th:checked="${bearWeekly}" onchange="submitForm()"/>
+                            <span class="check-box">
+                                <svg viewBox="0 0 10 8" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="1,4 4,7 9,1"/>
+                                </svg>
+                            </span>
+                            <span class="check-label">
+                                <span class="check-title">Weekly SMA</span>
+                                <span class="check-count" th:text="${belowWeeklyCount} + ' coins'">—</span>
+                            </span>
+                        </label>
+                        <label class="sma-check bear-check" th:classappend="${bearDaily} ? 'checked' : ''">
+                            <input type="checkbox" name="bearDaily" value="true"
+                                   th:checked="${bearDaily}" onchange="submitForm()"/>
+                            <span class="check-box">
+                                <svg viewBox="0 0 10 8" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="1,4 4,7 9,1"/>
+                                </svg>
+                            </span>
+                            <span class="check-label">
+                                <span class="check-title">Daily SMA</span>
+                                <span class="check-count" th:text="${belowDailyCount} + ' coins'">—</span>
+                            </span>
+                        </label>
+                        <label class="sma-check bear-check" th:classappend="${bearH4} ? 'checked' : ''">
+                            <input type="checkbox" name="bearH4" value="true"
+                                   th:checked="${bearH4}" onchange="submitForm()"/>
+                            <span class="check-box">
+                                <svg viewBox="0 0 10 8" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="1,4 4,7 9,1"/>
+                                </svg>
+                            </span>
+                            <span class="check-label">
+                                <span class="check-title">4H SMA</span>
+                                <span class="check-count" th:text="${below4hCount} + ' coins'">—</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- BULLISH PANEL -->
+                <div class="filter-panel bull-panel" th:classappend="${bullWeekly or bullDaily or bullH4} ? 'panel-active' : ''">
+                    <div class="panel-header">
+                        <div class="panel-icon-wrap bull-icon-wrap">
+                            <i class="bi bi-arrow-up-circle-fill"></i>
+                        </div>
+                        <div>
+                            <div class="panel-title bull-title">Bullish Filter</div>
+                            <div class="panel-sub">Price ABOVE all selected SMAs</div>
+                        </div>
+                    </div>
+                    <div class="checkbox-row">
+                        <label class="sma-check bull-check" th:classappend="${bullWeekly} ? 'checked' : ''">
+                            <input type="checkbox" name="bullWeekly" value="true"
+                                   th:checked="${bullWeekly}" onchange="submitForm()"/>
+                            <span class="check-box">
+                                <svg viewBox="0 0 10 8" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="1,4 4,7 9,1"/>
+                                </svg>
+                            </span>
+                            <span class="check-label">
+                                <span class="check-title">Weekly SMA</span>
+                                <span class="check-count" th:text="${aboveWeeklyCount} + ' coins'">—</span>
+                            </span>
+                        </label>
+                        <label class="sma-check bull-check" th:classappend="${bullDaily} ? 'checked' : ''">
+                            <input type="checkbox" name="bullDaily" value="true"
+                                   th:checked="${bullDaily}" onchange="submitForm()"/>
+                            <span class="check-box">
+                                <svg viewBox="0 0 10 8" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="1,4 4,7 9,1"/>
+                                </svg>
+                            </span>
+                            <span class="check-label">
+                                <span class="check-title">Daily SMA</span>
+                                <span class="check-count" th:text="${aboveDailyCount} + ' coins'">—</span>
+                            </span>
+                        </label>
+                        <label class="sma-check bull-check" th:classappend="${bullH4} ? 'checked' : ''">
+                            <input type="checkbox" name="bullH4" value="true"
+                                   th:checked="${bullH4}" onchange="submitForm()"/>
+                            <span class="check-box">
+                                <svg viewBox="0 0 10 8" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="1,4 4,7 9,1"/>
+                                </svg>
+                            </span>
+                            <span class="check-label">
+                                <span class="check-title">4H SMA</span>
+                                <span class="check-count" th:text="${above4hCount} + ' coins'">—</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Result card -->
+                <div class="result-block">
+                    <div class="result-num" th:text="${totalCoins}">0</div>
+                    <div class="result-label">COINS MATCH</div>
+                    <a th:href="@{/}" class="btn-clear"
+                       th:if="${bearWeekly or bearDaily or bearH4 or bullWeekly or bullDaily or bullH4}">
+                        <i class="bi bi-x-lg"></i> Clear All
+                    </a>
+                </div>
+
+            </div>
+        </form>
+
+        <!-- ── Table toolbar ── -->
+        <div class="table-toolbar">
+            <div class="search-wrap">
+                <i class="bi bi-search search-icon"></i>
+                <input type="text" class="search-input" id="searchInput"
+                       placeholder="Search coin name or symbol…" onkeyup="filterTable(this.value)"/>
+            </div>
+            <select class="sort-select" id="sortSelect" onchange="sortTable(this.value)">
+                <option value="rank">Sort by Rank</option>
+                <option value="price">Sort by Price</option>
+                <option value="pct4h">Sort by 4H %</option>
+                <option value="pctDaily">Sort by Daily %</option>
+                <option value="pctWeekly">Sort by Weekly %</option>
+                <option value="pctMonthly">Sort by Monthly %</option>
+            </select>
+            <div class="coin-count-badge">
+                Showing <span id="visibleCount" th:text="${totalCoins}">0</span> coins
+            </div>
+        </div>
+
+        <!-- ── Table ── -->
+        <div class="table-wrap">
+            <div class="table-responsive">
+                <table class="crypto-table" id="cryptoTable">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable('rank')">#<span class="sort-arrow">↕</span></th>
+                            <th>COIN</th>
+                            <th onclick="sortTable('price')">PRICE<span class="sort-arrow">↕</span></th>
+                            <th>4H SMA-34</th>
+                            <th onclick="sortTable('pct4h')">4H %<span class="sort-arrow">↕</span></th>
+                            <th>DAILY SMA-34</th>
+                            <th onclick="sortTable('pctDaily')">DAILY %<span class="sort-arrow">↕</span></th>
+                            <th>WEEKLY SMA-34</th>
+                            <th onclick="sortTable('pctWeekly')">WEEKLY %<span class="sort-arrow">↕</span></th>
+                            <th>MONTHLY SMA-34</th>
+                            <th onclick="sortTable('pctMonthly')">MONTHLY %<span class="sort-arrow">↕</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <tr th:if="${coins.isEmpty()}">
+                            <td colspan="11" class="empty-state">
+                                <i class="bi bi-database-slash"></i>
+                                <p>No coins match the selected filters.</p>
+                            </td>
+                        </tr>
+                        <tr th:each="coin : ${coins}"
+                            th:class="${rowClasses[coin.id]}"
+                            th:attr="data-rank=${coin.rankByVolume},
+                                     data-price=${coin.currentPrice},
+                                     data-pct4h=${coin.pctBelowSma4h},
+                                     data-pctdaily=${coin.pctBelowSmaDaily},
+                                     data-pctweekly=${coin.pctBelowSmaWeekly},
+                                     data-pctmonthly=${coin.pctBelowSmaMonthly}">
+
+                            <td><span class="rank-num" th:text="${coin.rankByVolume}">1</span></td>
+
+                            <td>
+                                <div class="coin-cell">
+                                    <div class="coin-ava"
+                                         th:text="${coin.coinName != null and coin.coinName.length() >= 2
+                                                    ? coin.coinName.substring(0,2).toUpperCase()
+                                                    : (coin.coinName != null ? coin.coinName.toUpperCase() : '?')}">BT</div>
+                                    <div>
+                                        <span class="coin-sym" th:text="${coin.symbol != null ? coin.symbol.replace('USDT','') : ''}">BTC</span>
+                                        <span class="coin-name" th:text="${coin.coinName}">Bitcoin</span>
+                                    </div>
+                                </div>
+                            </td>
+
+                            <td>
+                                <span class="price-val"
+                                      th:text="${coin.currentPrice != null ? '$' + #numbers.formatDecimal(coin.currentPrice, 1, 'COMMA', 4, 'POINT') : '—'}">—</span>
+                            </td>
+
+                            <!-- 4H -->
+                            <td><span class="sma-val" th:text="${coin.sma4h != null ? '$' + #numbers.formatDecimal(coin.sma4h, 1, 'COMMA', 4, 'POINT') : '—'}">—</span></td>
+                            <td>
+                                <span th:if="${coin.belowSma4h and coin.pctBelowSma4h != null}"
+                                      class="pct-badge pct-bear"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSma4h, 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${!coin.belowSma4h and coin.pctBelowSma4h != null}"
+                                      class="pct-badge pct-bull"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSma4h.abs(), 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${coin.pctBelowSma4h == null}" class="sma-val">—</span>
+                            </td>
+
+                            <!-- Daily -->
+                            <td><span class="sma-val" th:text="${coin.smaDaily != null ? '$' + #numbers.formatDecimal(coin.smaDaily, 1, 'COMMA', 4, 'POINT') : '—'}">—</span></td>
+                            <td>
+                                <span th:if="${coin.belowSmaDaily and coin.pctBelowSmaDaily != null}"
+                                      class="pct-badge pct-bear"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSmaDaily, 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${!coin.belowSmaDaily and coin.pctBelowSmaDaily != null}"
+                                      class="pct-badge pct-bull"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSmaDaily.abs(), 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${coin.pctBelowSmaDaily == null}" class="sma-val">—</span>
+                            </td>
+
+                            <!-- Weekly -->
+                            <td><span class="sma-val" th:text="${coin.smaWeekly != null ? '$' + #numbers.formatDecimal(coin.smaWeekly, 1, 'COMMA', 4, 'POINT') : '—'}">—</span></td>
+                            <td>
+                                <span th:if="${coin.belowSmaWeekly and coin.pctBelowSmaWeekly != null}"
+                                      class="pct-badge pct-bear"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSmaWeekly, 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${!coin.belowSmaWeekly and coin.pctBelowSmaWeekly != null}"
+                                      class="pct-badge pct-bull"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSmaWeekly.abs(), 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${coin.pctBelowSmaWeekly == null}" class="sma-val">—</span>
+                            </td>
+
+                            <!-- Monthly -->
+                            <td><span class="sma-val" th:text="${coin.smaMonthly != null ? '$' + #numbers.formatDecimal(coin.smaMonthly, 1, 'COMMA', 4, 'POINT') : '—'}">—</span></td>
+                            <td>
+                                <span th:if="${coin.belowSmaMonthly and coin.pctBelowSmaMonthly != null}"
+                                      class="pct-badge pct-bear"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSmaMonthly, 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${!coin.belowSmaMonthly and coin.pctBelowSmaMonthly != null}"
+                                      class="pct-badge pct-bull"
+                                      th:text="${#numbers.formatDecimal(coin.pctBelowSmaMonthly.abs(), 1, 'COMMA', 2, 'POINT') + '%'}">—</span>
+                                <span th:if="${coin.pctBelowSmaMonthly == null}" class="sma-val">—</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <span>SMA Radar &copy; 2026 &middot; SMA-34 Period &middot; Top 50 by Volume</span>
+            <span>Data: <strong th:text="${dataSource}">BINANCE</strong> &middot; Auto-refresh every 15 min</span>
+        </footer>
+
+    </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── Form submit ──
+function submitForm() {
+    document.getElementById('filterForm').submit();
+}
+
+// ── Refresh ──
+function triggerRefresh(btn) {
+    const overlay = document.getElementById('loadingOverlay');
+    overlay.classList.add('show');
+    btn.classList.add('spinning');
+    btn.disabled = true;
+
+    fetch('/api/v1/refresh', { method: 'POST' })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d.success) {
+                location.reload();
+            } else {
+                overlay.classList.remove('show');
+                btn.classList.remove('spinning');
+                btn.disabled = false;
+                showToast('Refresh failed: ' + (d.error || 'Unknown error'), 'error');
+            }
+        })
+        .catch(function() {
+            overlay.classList.remove('show');
+            btn.classList.remove('spinning');
+            btn.disabled = false;
+            showToast('Network error. Please try again.', 'error');
+        });
+}
+
+// ── Search ──
+function filterTable(val) {
+    val = val.toLowerCase().trim();
+    var rows = document.querySelectorAll('#tableBody tr');
+    var visible = 0;
+    rows.forEach(function(row) {
+        var text = row.textContent.toLowerCase();
+        var show = text.includes(val);
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+    });
+    document.getElementById('visibleCount').textContent = visible;
+}
+
+// ── Sort ──
+var sortState = { col: 'rank', asc: true };
+
+function sortTable(col) {
+    if (sortState.col === col) {
+        sortState.asc = !sortState.asc;
+    } else {
+        sortState.col = col;
+        sortState.asc = col === 'rank';
+    }
+
+    // Update header highlight
+    document.querySelectorAll('.crypto-table thead th').forEach(function(th) {
+        th.classList.remove('sort-active');
+    });
+
+    var tbody = document.getElementById('tableBody');
+    var rows = Array.from(tbody.querySelectorAll('tr[data-rank]'));
+
+    rows.sort(function(a, b) {
+        var attrMap = {
+            rank: 'data-rank', price: 'data-price',
+            pct4h: 'data-pct4h', pctDaily: 'data-pctdaily',
+            pctWeekly: 'data-pctweekly', pctMonthly: 'data-pctmonthly'
+        };
+        var attr = attrMap[col] || 'data-rank';
+        var aVal = parseFloat(a.getAttribute(attr)) || 0;
+        var bVal = parseFloat(b.getAttribute(attr)) || 0;
+        return sortState.asc ? aVal - bVal : bVal - aVal;
+    });
+
+    rows.forEach(function(r) { tbody.appendChild(r); });
+
+    // Sync select
+    document.getElementById('sortSelect').value = col;
+}
+
+// ── Toast ──
+function showToast(msg, type) {
+    var t = document.createElement('div');
+    t.style.cssText = [
+        'position:fixed', 'bottom:24px', 'right:24px', 'z-index:9999',
+        'padding:12px 20px', 'border-radius:8px',
+        'font-family:IBM Plex Mono,monospace', 'font-size:12px',
+        'animation:rowIn .25s ease',
+        type === 'error'
+            ? 'background:rgba(255,77,109,.15);color:#ff4d6d;border:1px solid rgba(255,77,109,.3)'
+            : 'background:rgba(0,214,143,.12);color:#00d68f;border:1px solid rgba(0,214,143,.25)'
+    ].join(';');
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function() { t.remove(); }, 3500);
+}
+
+// ── Keyboard shortcut R = refresh ──
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'r' && !e.ctrlKey && !e.metaKey && document.activeElement.tagName !== 'INPUT') {
+        triggerRefresh(document.getElementById('refreshBtn'));
+    }
+    if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        document.getElementById('searchInput').focus();
+    }
+});
+
+// ── Auto-refresh countdown ──
+(function() {
+    var secs = 15 * 60;
+    var footer = document.querySelector('.app-footer span:last-child');
+    if (!footer) return;
+    setInterval(function() {
+        secs--;
+        if (secs <= 0) { location.reload(); return; }
+        var m = String(Math.floor(secs / 60)).padStart(2,'0');
+        var s = String(secs % 60).padStart(2,'0');
+        footer.innerHTML = 'Data: <strong>' +
+            document.querySelector('[data-source]')?.textContent.trim() + '</strong>' +
+            ' &middot; Next refresh in ' + m + ':' + s;
+    }, 1000);
+})();
+</script>
+</body>
+</html>

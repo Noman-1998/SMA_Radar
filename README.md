@@ -1,6 +1,6 @@
 # SMA Radar 📡
 
-A production-ready **Spring Boot 3.x** application that scans the **Top 50 cryptocurrencies by trading volume** and identifies coins trading below their Simple Moving Average (SMA-20).
+A production-ready **Spring Boot 3.x** application that scans the **Top 50 cryptocurrencies by trading volume** and identifies coins trading above or below their Simple Moving Average (SMA-34).
 
 ---
 
@@ -9,15 +9,18 @@ A production-ready **Spring Boot 3.x** application that scans the **Top 50 crypt
 | Feature | Details |
 |---|---|
 | **Top 50 Coins** | Fetched from Binance by 24h USDT volume |
-| **SMA Timeframes** | 4 Hour · Daily · Weekly · Monthly (SMA-20) |
+| **SMA Timeframes** | 4 Hour · Daily · Weekly · Monthly (SMA-34) |
+| **Bearish Filter** | Find coins trading BELOW selected SMAs (AND logic) |
+| **Bullish Filter** | Find coins trading ABOVE selected SMAs (AND logic) |
+| **AND Logic** | Select multiple timeframes → coin must satisfy ALL conditions |
 | **API Failover** | Binance primary → CoinGecko automatic fallback |
 | **Caching** | Caffeine in-memory cache (2–15 min TTL) |
 | **Retry Logic** | Spring Retry with backoff (3 attempts) |
 | **Scheduler** | Auto-refresh every 15 minutes |
 | **Global Exception Handling** | Centralized JSON error responses |
-| **UI** | Dark terminal-style dashboard (Bootstrap 5) |
-| **Search** | Debounced search by symbol or name |
-| **Sorting** | Click any column header |
+| **UI** | Modern blue dashboard (Bootstrap 5 + IBM Plex) |
+| **Search** | Live client-side search by symbol or name |
+| **Sorting** | Client-side sort by rank, price, or any SMA % column |
 | **Responsive** | Mobile-friendly layout |
 
 ---
@@ -31,19 +34,18 @@ sma-radar/
 │   ├── java/com/smaradar/
 │   │   ├── SmaRadarApplication.java
 │   │   ├── config/
-│   │   │   ├── AppConfig.java          ← RestTemplate beans
-│   │   │   ├── ApiProperties.java      ← API URL config bindings
-│   │   │   └── CacheConfig.java        ← Caffeine cache setup
+│   │   │   ├── AppConfig.java              ← RestTemplate beans
+│   │   │   ├── ApiProperties.java          ← API URL config bindings
+│   │   │   └── CacheConfig.java            ← Caffeine cache setup
 │   │   ├── controller/
-│   │   │   ├── MainController.java     ← Thymeleaf page
-│   │   │   └── CryptoApiController.java← REST endpoints
+│   │   │   ├── MainController.java         ← Thymeleaf page + filter logic
+│   │   │   └── CryptoApiController.java    ← REST endpoints
 │   │   ├── dto/
 │   │   │   ├── CoinDataDto.java
-│   │   │   ├── ScanFilterRequest.java
 │   │   │   └── ApiResponseDto.java
 │   │   ├── entity/
-│   │   │   ├── CoinData.java           ← Main coin table
-│   │   │   └── ApiCallLog.java         ← API audit log
+│   │   │   ├── CoinData.java               ← Main coin table
+│   │   │   └── ApiCallLog.java             ← API audit log
 │   │   ├── exception/
 │   │   │   ├── ApiException.java
 │   │   │   ├── DataNotFoundException.java
@@ -52,13 +54,13 @@ sma-radar/
 │   │   │   ├── CoinDataRepository.java
 │   │   │   └── ApiCallLogRepository.java
 │   │   ├── scheduler/
-│   │   │   └── CryptoDataScheduler.java← Auto-refresh
+│   │   │   └── CryptoDataScheduler.java    ← Auto-refresh every 15 min
 │   │   └── service/
-│   │       ├── BinanceApiService.java  ← Primary API
-│   │       ├── CoinGeckoApiService.java← Fallback API
+│   │       ├── BinanceApiService.java      ← Primary API
+│   │       ├── CoinGeckoApiService.java    ← Fallback API
 │   │       ├── SmaCalculatorService.java
-│   │       ├── CryptoScannerService.java← Orchestration
-│   │       └── ApiLogService.java      ← Async logging
+│   │       ├── CryptoScannerService.java   ← Orchestration
+│   │       └── ApiLogService.java          ← Async logging
 │   └── resources/
 │       ├── application.properties
 │       ├── schema.sql
@@ -108,11 +110,9 @@ spring.datasource.password=YOUR_MYSQL_PASSWORD
 3. Select **Maven → Existing Maven Projects** → click **Next**
 4. Click **Browse** and select the `sma-radar` folder
 5. Make sure `pom.xml` is checked → click **Finish**
-6. Eclipse will automatically download all dependencies (watch the bottom status bar)
+6. Eclipse will automatically download all dependencies
 
 ### Step 4 — Enable Annotation Processing (Lombok)
-
-Lombok requires one-time setup in Eclipse:
 
 1. Download `lombok.jar` from https://projectlombok.org/download
 2. Double-click the downloaded `lombok.jar`
@@ -138,7 +138,6 @@ http://localhost:8080
 | Method | URL | Description |
 |---|---|---|
 | `GET` | `/` | Main dashboard (Thymeleaf) |
-| `GET` | `/api/v1/coins` | Filtered coins as JSON |
 | `GET` | `/api/v1/coins/all` | All top 50 coins as JSON |
 | `POST` | `/api/v1/refresh` | Trigger manual data refresh |
 | `GET` | `/api/v1/status` | App + data source status |
@@ -146,16 +145,38 @@ http://localhost:8080
 
 ---
 
+## 🎛️ Filter Logic
+
+The dashboard has two filter panels. Each uses **AND logic** — a coin must satisfy **all** selected conditions to appear.
+
+### Bearish Filter (price BELOW SMA)
+| Selection | Result |
+|---|---|
+| Weekly only | Coins below Weekly SMA-34 |
+| Weekly + Daily | Coins below **both** Weekly AND Daily SMA-34 |
+| Weekly + Daily + 4H | Coins below **all three** SMAs |
+
+### Bullish Filter (price ABOVE SMA)
+| Selection | Result |
+|---|---|
+| Weekly only | Coins above Weekly SMA-34 |
+| Weekly + Daily | Coins above **both** Weekly AND Daily SMA-34 |
+| Weekly + Daily + 4H | Coins above **all three** SMAs |
+
+Both filters can be active simultaneously — the result will be the intersection (coins satisfying all bear AND bull conditions).
+
+---
+
 ## 📊 SMA Calculation
 
-- **Period**: SMA-20 (last 20 candles) for all timeframes
+- **Period**: SMA-34 (last 34 candles) for all timeframes
 - **4H SMA** → Binance `4h` klines
 - **Daily SMA** → Binance `1d` klines
 - **Weekly SMA** → Binance `1w` klines
 - **Monthly SMA** → Binance `1M` klines
-- **% Below SMA** = `(SMA − Price) / SMA × 100`
-  - Positive = coin is **below** SMA (signal)
-  - Negative = coin is **above** SMA
+- **% from SMA** = `(SMA − Price) / SMA × 100`
+  - Positive → coin is **below** SMA (shown as red badge)
+  - Negative → coin is **above** SMA (shown as green badge)
 
 ---
 
@@ -190,4 +211,3 @@ server.port=8080
 
 # Show SQL in console (for debugging)
 spring.jpa.show-sql=true
-```
